@@ -272,7 +272,6 @@ export default function PropertiesScreen() {
       cityId,
       discoveryMode,
       coords,
-      t,
       languageCode,
     ],
   );
@@ -281,7 +280,20 @@ export default function PropertiesScreen() {
     if (discoveryMode === "nearby" && locationPermission === "unknown") return;
     if (discoveryMode === "nearby" && locating) return;
     void load();
-  }, [load, discoveryMode, locationPermission, locating]);
+    // Filter/location deps drive refetch; omit `load` so unstable closures cannot loop.
+  }, [
+    purpose,
+    debouncedSearch,
+    debouncedCity,
+    countryCode,
+    regionId,
+    cityId,
+    discoveryMode,
+    coords,
+    languageCode,
+    locationPermission,
+    locating,
+  ]);
 
   const currencyCode = getCurrencyForCountry(regionCode);
   const nearYouLabel = nearYou

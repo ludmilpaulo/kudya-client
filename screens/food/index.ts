@@ -1,6 +1,4 @@
-import { createPlaceholderScreen } from '../../components/kudya/ScreenPlaceholder';
-
-export const FoodHomeScreen = createPlaceholderScreen('Food', 'food');
-export const RestaurantListScreen = createPlaceholderScreen('Restaurants', 'food');
-export const RestaurantDetailsScreen = createPlaceholderScreen('Restaurant', 'food');
-export const ItemCustomiseScreen = createPlaceholderScreen('Customise item', 'food');
+export { default as FoodHomeScreen } from './FoodHomeScreen';
+export { default as RestaurantListScreen } from './RestaurantListScreen';
+export { default as RestaurantDetailsScreen } from './RestaurantDetailsScreen';
+export { default as ItemCustomiseScreen } from './ItemCustomiseScreen';

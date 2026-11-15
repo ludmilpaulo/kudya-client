@@ -7,7 +7,7 @@ export type RootStackParamList = {
   Checkout: { storeId?: number; vertical?: 'food' | 'groceries' } | undefined;
   /* Onboarding & account */
   Onboarding: { vertical?: 'app' | 'food' | 'groceries'; next?: 'FoodHome' | 'GroceryHome' | 'MainTabs' } | undefined;
-  OtpVerification: { phone?: string } | undefined;
+  OtpVerification: { phone?: string; email?: string } | undefined;
   LocationSetup: { vertical?: 'food' | 'groceries'; next?: 'FoodHome' | 'GroceryHome' | 'MainTabs' } | undefined;
   Settings: undefined;
   /* Food (purple) */

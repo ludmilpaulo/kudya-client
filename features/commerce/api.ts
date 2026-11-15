@@ -455,6 +455,25 @@ export async function verifyPhoneOtp(phone: string, code: string): Promise<{ ver
   return data;
 }
 
+/* ------------------------------------------------------------- email OTP */
+
+export async function sendEmailOtp(): Promise<{
+  sent: boolean;
+  verified?: boolean;
+  email?: string;
+  expires_in?: number;
+  resend_in?: number;
+  debug_code?: string;
+}> {
+  const { data } = await API.post(`${baseAPI}/api/auth/email/send-otp/`);
+  return data;
+}
+
+export async function verifyEmailOtp(code: string): Promise<{ verified: boolean; email?: string }> {
+  const { data } = await API.post(`${baseAPI}/api/auth/email/verify-otp/`, { code });
+  return data;
+}
+
 /* ------------------------------------------------------------ onboarding */
 
 export type OnboardingSlide = {

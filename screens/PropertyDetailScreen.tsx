@@ -138,7 +138,7 @@ export default function PropertyDetailScreen() {
     if (token) headers.Authorization = `Bearer ${token}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
-    fetch(`${baseAPI}/properties/${propertyId}/`, { headers, signal: controller.signal })
+    fetch(`${baseAPI}/api/properties/${propertyId}/`, { headers, signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: Property | null) => {
         setProperty(data);
@@ -171,7 +171,7 @@ export default function PropertyDetailScreen() {
       return;
     }
     try {
-      const res = await fetch(`${baseAPI}/properties/${property.id}/favorite/`, {
+      const res = await fetch(`${baseAPI}/api/properties/${property.id}/favorite/`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       });
@@ -196,7 +196,7 @@ export default function PropertyDetailScreen() {
     try {
       const purpose = resolvePropertyPurpose(property.purpose, property.listing_type);
       const enquiryType = purpose === "sale" ? "offer" : "rental_application";
-      const res = await fetch(`${baseAPI}/properties/${property.id}/enquiry/`, {
+      const res = await fetch(`${baseAPI}/api/properties/${property.id}/enquiry/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,

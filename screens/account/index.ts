@@ -1,8 +1,6 @@
-import { createPlaceholderScreen } from '../../components/kudya/ScreenPlaceholder';
-
-export const OnboardingScreen = createPlaceholderScreen('Welcome');
-export const OtpVerificationScreen = createPlaceholderScreen('Verify your account');
-export const LocationSetupScreen = createPlaceholderScreen('Your location');
-export const SettingsScreen = createPlaceholderScreen('Settings');
-export const AddressesScreen = createPlaceholderScreen('Addresses');
-export const CouponsScreen = createPlaceholderScreen('Coupons');
+export { default as OnboardingScreen } from './OnboardingScreen';
+export { default as OtpVerificationScreen } from './OtpVerificationScreen';
+export { default as LocationSetupScreen } from './LocationSetupScreen';
+export { default as SettingsScreen } from './SettingsScreen';
+export { default as AddressesScreen } from './AddressesScreen';
+export { default as CouponsScreen } from './CouponsScreen';
