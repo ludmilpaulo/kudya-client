@@ -11,7 +11,7 @@
 
 | Provider | Native redirect | Where it is registered |
 |----------|-----------------|------------------------|
-| Google | `com.ludmil.kudyaclient:/oauthredirect` | Android/iOS OAuth client (enable custom URI scheme on Android) |
+| Google | Android: `com.ludmil.kudyaclient:/oauthredirect`; iOS: `com.googleusercontent.apps.<ios-client-prefix>:/oauthredirect` | Android/iOS OAuth client (enable custom URI scheme on Android) |
 | Facebook | `fb<APP_ID>://authorize` | Meta app Android/iOS platforms (needs `EXPO_PUBLIC_FACEBOOK_APP_ID` at build time) |
 | TikTok | `https://www.appkudya.online/api/auth/social/tiktok/callback/` (API bounces to `kudya://oauth`) | TikTok Login Kit > Web redirect URIs |
 | Instagram | `https://www.appkudya.online/api/auth/social/instagram/callback/` (API bounces to `kudya://oauth`) | Meta > Instagram > Instagram Login > OAuth redirect URIs |

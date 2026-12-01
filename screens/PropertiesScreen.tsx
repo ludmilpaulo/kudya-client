@@ -117,6 +117,8 @@ export default function PropertiesScreen() {
   const [nearYou, setNearYou] = useState<ResolvedLocation | null>(null);
   const [locating, setLocating] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  /** Nearby returned nothing (or location unavailable) so we show catalog search results. */
+  const [nearbyFallback, setNearbyFallback] = useState(false);
 
   const [countries, setCountries] = useState<LocationCountry[]>([]);
   const [regions, setRegions] = useState<LocationRegion[]>([]);
@@ -205,63 +207,22 @@ export default function PropertiesScreen() {
     }
   }, [discoveryMode, requestLocation]);
 
-  const load = useCallback(
-    async (opts?: { silent?: boolean; forceCoords?: UserCoords | null }) => {
-      const activeCoords = opts?.forceCoords !== undefined ? opts.forceCoords : coords;
-      if (!opts?.silent) setLoading(true);
-      setError(null);
-
-      try {
-        let url: string;
-        if (discoveryMode === "nearby") {
-          if (!activeCoords) {
-            setProperties([]);
-            return;
-          }
-          const nearby = new URLSearchParams();
-          nearby.set("latitude", String(activeCoords.latitude));
-          nearby.set("longitude", String(activeCoords.longitude));
-          nearby.set("purpose", purpose);
-          nearby.set("page_size", "48");
-          url = `${baseAPI}/api/properties/nearby/?${nearby}`;
-        } else {
-          const params = new URLSearchParams();
-          params.set("purpose", purpose);
-          if (debouncedSearch) params.set("search", debouncedSearch);
-          if (countryCode) params.set("country", countryCode);
-          if (regionId) params.set("region", regionId);
-          if (cityId) params.set("city", cityId);
-          else if (debouncedCity) params.set("city", debouncedCity);
-          if (activeCoords) {
-            params.set("latitude", String(activeCoords.latitude));
-            params.set("longitude", String(activeCoords.longitude));
-            params.set("ordering", "distance");
-          }
-          params.set("page_size", "48");
-          url = `${baseAPI}/api/properties/search/?${params}`;
-        }
-
-        const res = await fetch(url, {
-          headers: { Accept: "application/json", "Accept-Language": languageCode },
-        });
-        const data: unknown = await res.json().catch(() => null);
-        if (!res.ok) {
-          const detail =
-            data && typeof data === "object" && "detail" in data
-              ? String((data as { detail: unknown }).detail)
-              : t("propertiesLoadFailed", "Could not load properties.");
-          setProperties([]);
-          setError(detail);
-          return;
-        }
-        setProperties(unwrapList(data));
-      } catch {
-        setProperties([]);
-        setError(t("propertiesLoadFailed", "Could not load properties. Check your connection."));
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
+  const buildSearchUrl = useCallback(
+    (activeCoords: UserCoords | null) => {
+      const params = new URLSearchParams();
+      params.set("purpose", purpose);
+      if (debouncedSearch) params.set("search", debouncedSearch);
+      if (countryCode) params.set("country", countryCode);
+      if (regionId) params.set("region", regionId);
+      if (cityId) params.set("city", cityId);
+      else if (debouncedCity) params.set("city", debouncedCity);
+      if (activeCoords && discoveryMode === "search") {
+        params.set("latitude", String(activeCoords.latitude));
+        params.set("longitude", String(activeCoords.longitude));
+        params.set("ordering", "distance");
       }
+      params.set("page_size", "48");
+      return `${baseAPI}/api/properties/search/?${params}`;
     },
     [
       purpose,
@@ -271,9 +232,79 @@ export default function PropertiesScreen() {
       regionId,
       cityId,
       discoveryMode,
-      coords,
-      languageCode,
     ],
+  );
+
+  const load = useCallback(
+    async (opts?: { silent?: boolean; forceCoords?: UserCoords | null }) => {
+      const activeCoords = opts?.forceCoords !== undefined ? opts.forceCoords : coords;
+      if (!opts?.silent) setLoading(true);
+      setError(null);
+
+      try {
+        const headers = { Accept: "application/json", "Accept-Language": languageCode };
+        let usedFallback = false;
+        let items: Property[] = [];
+
+        if (discoveryMode === "nearby" && activeCoords) {
+          const nearby = new URLSearchParams();
+          nearby.set("latitude", String(activeCoords.latitude));
+          nearby.set("longitude", String(activeCoords.longitude));
+          nearby.set("purpose", purpose);
+          nearby.set("page_size", "48");
+          const nearbyRes = await fetch(`${baseAPI}/api/properties/nearby/?${nearby}`, {
+            headers,
+          });
+          const nearbyData: unknown = await nearbyRes.json().catch(() => null);
+          if (!nearbyRes.ok) {
+            const detail =
+              nearbyData && typeof nearbyData === "object" && "detail" in nearbyData
+                ? String((nearbyData as { detail: unknown }).detail)
+                : t("propertiesLoadFailed", "Could not load properties.");
+            setProperties([]);
+            setNearbyFallback(false);
+            setError(detail);
+            return;
+          }
+          items = unwrapList(nearbyData);
+          if (items.length === 0) {
+            usedFallback = true;
+            const searchRes = await fetch(buildSearchUrl(null), { headers });
+            const searchData: unknown = await searchRes.json().catch(() => null);
+            if (searchRes.ok) {
+              items = unwrapList(searchData);
+            }
+          }
+        } else {
+          // Search mode, or nearby without coords (permission denied / unavailable).
+          usedFallback = discoveryMode === "nearby";
+          const searchRes = await fetch(buildSearchUrl(activeCoords), { headers });
+          const searchData: unknown = await searchRes.json().catch(() => null);
+          if (!searchRes.ok) {
+            const detail =
+              searchData && typeof searchData === "object" && "detail" in searchData
+                ? String((searchData as { detail: unknown }).detail)
+                : t("propertiesLoadFailed", "Could not load properties.");
+            setProperties([]);
+            setNearbyFallback(false);
+            setError(detail);
+            return;
+          }
+          items = unwrapList(searchData);
+        }
+
+        setNearbyFallback(usedFallback && items.length > 0);
+        setProperties(items);
+      } catch {
+        setProperties([]);
+        setNearbyFallback(false);
+        setError(t("propertiesLoadFailed", "Could not load properties. Check your connection."));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [purpose, discoveryMode, coords, languageCode, buildSearchUrl, t],
   );
 
   useEffect(() => {
@@ -304,8 +335,8 @@ export default function PropertiesScreen() {
     if (error) return "";
     const n = properties.length;
     return n === 1
-      ? t("onePropertyFound")
-      : t("nPropertiesFound", undefined, { count: n });
+      ? t("onePropertyFound", "1 listing")
+      : t("nPropertiesFound", "{count} listings", { count: n, 0: n });
   }, [loading, locating, error, properties.length, t]);
 
   const showLocationFallback =
@@ -441,6 +472,7 @@ export default function PropertiesScreen() {
         <View style={tw`flex-row gap-2 mt-4`}>
           <TouchableOpacity
             onPress={() => {
+              setNearbyFallback(false);
               setDiscoveryMode("nearby");
               void requestLocation().then((next) => {
                 if (next) void load({ forceCoords: next });
@@ -467,6 +499,7 @@ export default function PropertiesScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
+              setNearbyFallback(false);
               setDiscoveryMode("search");
               setShowFilters(true);
             }}
@@ -684,44 +717,62 @@ export default function PropertiesScreen() {
         {resultLabel ? <Text style={tw`text-slate-400 text-xs mt-3`}>{resultLabel}</Text> : null}
       </View>
 
-      {showLocationFallback ? (
-        <View style={tw`flex-1 items-center justify-center px-8`}>
-          <MaterialIcons name="location-off" size={64} color="#7c3aed" />
-          <Text style={tw`text-slate-800 text-center mt-4 font-semibold text-lg`}>
-            {t("locationNeeded", "Enable location to see homes near you")}
+      {showLocationFallback || nearbyFallback ? (
+        <View style={tw`mx-4 mt-3 mb-1 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3`}>
+          <Text style={tw`text-slate-900 font-semibold text-sm`}>
+            {showLocationFallback
+              ? t("locationNeeded", "Enable location to see homes near you")
+              : t(
+                  "nearbyEmptyShowingAll",
+                  "No listings near you — showing all matching properties",
+                )}
           </Text>
-          <Text style={tw`text-slate-500 text-center mt-2 text-sm`}>
-            {t(
-              "locationPermissionDenied",
-              "Location permission was denied. Enable it, or search by country and city.",
-            )}
+          <Text style={tw`text-slate-600 text-xs mt-1`}>
+            {showLocationFallback
+              ? t(
+                  "locationPermissionDenied",
+                  "Location permission was denied. Enable it, or browse the catalog below.",
+                )
+              : t(
+                  "nearbyEmptyHint",
+                  "Try another purpose tab, or search by country and city.",
+                )}
           </Text>
-          <TouchableOpacity
-            onPress={() => {
-              void requestLocation().then((next) => {
-                if (next) {
-                  setDiscoveryMode("nearby");
-                  void load({ forceCoords: next });
-                }
-              });
-            }}
-            style={tw`mt-5 bg-violet-700 px-5 py-3 rounded-xl`}
-          >
-            <Text style={tw`text-white font-semibold`}>{t("enableLocation", "Enable location")}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => {
-              setDiscoveryMode("search");
-              setShowFilters(true);
-            }}
-            style={tw`mt-3 border border-slate-300 bg-white px-5 py-3 rounded-xl`}
-          >
-            <Text style={tw`text-slate-800 font-semibold`}>
-              {t("searchManually", "Search manually")}
-            </Text>
-          </TouchableOpacity>
+          <View style={tw`flex-row flex-wrap gap-2 mt-3`}>
+            {showLocationFallback ? (
+              <TouchableOpacity
+                onPress={() => {
+                  void requestLocation().then((next) => {
+                    if (next) {
+                      setDiscoveryMode("nearby");
+                      void load({ forceCoords: next });
+                    }
+                  });
+                }}
+                style={tw`bg-violet-700 px-4 py-2 rounded-xl`}
+              >
+                <Text style={tw`text-white font-semibold text-sm`}>
+                  {t("enableLocation", "Enable location")}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              onPress={() => {
+                setDiscoveryMode("search");
+                setNearbyFallback(false);
+                setShowFilters(true);
+              }}
+              style={tw`border border-slate-300 bg-white px-4 py-2 rounded-xl`}
+            >
+              <Text style={tw`text-slate-800 font-semibold text-sm`}>
+                {t("searchManually", "Search manually")}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      ) : loading && properties.length === 0 ? (
+      ) : null}
+
+      {loading && properties.length === 0 ? (
         <View style={tw`flex-1 items-center justify-center`}>
           <ActivityIndicator size="large" color="#7c3aed" />
           <Text style={tw`text-slate-600 mt-3`}>{t("loadingProperties")}</Text>

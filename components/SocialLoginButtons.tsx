@@ -6,7 +6,7 @@ import tw from 'twrnc';
 import {
   useGoogleAuth,
   useFacebookAuth,
-  completeGoogleAuth,
+  finalizeGoogleSignIn,
   completeFacebookAuth,
   signInWithTikTok,
   signInWithInstagram,
@@ -80,8 +80,7 @@ export default function SocialLoginButtons({ onSuccess, disabled }: Props) {
       (async () => {
         try {
           setLoadingProvider('google');
-          const result = await completeGoogleAuth(googleResponse.authentication);
-          onSuccess(result);
+          onSuccess(await finalizeGoogleSignIn(googleRequest, googleResponse));
         } catch (e: unknown) {
           const message = e instanceof Error ? e.message : '';
           if (!/cancel/i.test(message)) {
@@ -97,7 +96,7 @@ export default function SocialLoginButtons({ onSuccess, disabled }: Props) {
     } else if (googleResponse.type === 'dismiss' || googleResponse.type === 'cancel') {
       setLoadingProvider(null);
     }
-  }, [googleResponse, onSuccess, t]);
+  }, [googleResponse, googleRequest, onSuccess, t]);
 
   useEffect(() => {
     if (!fbResponse || handledResponses.current.has(fbResponse)) return;

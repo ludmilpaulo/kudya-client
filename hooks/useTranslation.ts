@@ -12,13 +12,20 @@ export type TranslationParams = Record<string, string | number>;
 
 function interpolate(text: string, params?: TranslationParams): string {
   if (!params) return text;
-  return Object.entries(params).reduce(
+  let result = Object.entries(params).reduce(
     (acc, [name, value]) =>
       acc
-        .replace(new RegExp(`\\{${name}\\}`, 'g'), String(value))
-        .replace(new RegExp(`\\{\\{${name}\\}\\}`, 'g'), String(value)),
+        // Double-brace first so {{count}} is not partially eaten by {count}.
+        .replace(new RegExp(`\\{\\{${name}\\}\\}`, 'g'), String(value))
+        .replace(new RegExp(`\\{${name}\\}`, 'g'), String(value)),
     text,
   );
+  // API / gettext-style strings sometimes use positional {0} for the count.
+  const count = params.count ?? params['0'];
+  if (count !== undefined && /\{0\}/.test(result)) {
+    result = result.replace(/\{0\}/g, String(count));
+  }
+  return result;
 }
 
 export function useTranslation() {

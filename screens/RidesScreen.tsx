@@ -205,7 +205,11 @@ export default function RidesScreen() {
       subscription = sub;
     });
     return () => {
-      subscription?.remove();
+      try {
+        subscription?.remove();
+      } catch {
+        // expo-location web stub can throw on removeSubscription
+      }
       if (pickupQuoteDebounceRef.current) clearTimeout(pickupQuoteDebounceRef.current);
       if (pickupReverseDebounceRef.current) clearTimeout(pickupReverseDebounceRef.current);
     };

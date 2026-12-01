@@ -9,6 +9,8 @@ jest.mock('expo-web-browser', () => ({
   openAuthSessionAsync: jest.fn(),
 }));
 
+const mockPerformAsync = jest.fn();
+
 jest.mock('expo-auth-session', () => {
   class AuthRequest {
     state: string;
@@ -26,15 +28,21 @@ jest.mock('expo-auth-session', () => {
       return { type, params };
     }
   }
+  class AccessTokenRequest {
+    constructor(_options: unknown) {}
+    performAsync = mockPerformAsync;
+  }
   return {
     makeRedirectUri: jest.fn(() => 'kudya://oauth'),
     ResponseType: { Code: 'code', Token: 'token' },
     AuthRequest,
+    AccessTokenRequest,
   };
 });
 
 jest.mock('expo-auth-session/providers/google', () => ({
   useAuthRequest: jest.fn(() => [null, null, jest.fn()]),
+  discovery: { tokenEndpoint: 'https://oauth2.googleapis.com/token' },
 }));
 
 jest.mock('expo-auth-session/providers/facebook', () => ({
@@ -99,7 +107,7 @@ describe('isSocialLoginConfigured', () => {
     expect(config.webClientId).toBeTruthy();
   });
 
-  it('keeps the provider-default redirect for Google and Facebook on native', () => {
+  it('uses an explicit lowercase package redirect for Google on Android', () => {
     setPlatform('android');
     const { useGoogleAuth, useFacebookAuth } = loadSocialAuth();
     const google = require('expo-auth-session/providers/google') as { useAuthRequest: jest.Mock };
@@ -108,8 +116,23 @@ describe('isSocialLoginConfigured', () => {
     };
     useGoogleAuth();
     useFacebookAuth();
-    expect(google.useAuthRequest.mock.calls.at(-1)?.[0]).not.toHaveProperty('redirectUri');
+    const config = google.useAuthRequest.mock.calls.at(-1)?.[0] as {
+      redirectUri?: string;
+      shouldAutoExchangeCode?: boolean;
+    };
+    expect(config.redirectUri).toBe('com.ludmil.kudyaclient:/oauthredirect');
+    expect(config.shouldAutoExchangeCode).toBe(false);
     expect(facebook.useAuthRequest.mock.calls.at(-1)?.[0]).not.toHaveProperty('redirectUri');
+  });
+
+  it('uses the reversed Google iOS client id as redirect', () => {
+    env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = '123-abc.apps.googleusercontent.com';
+    const { useGoogleAuth } = loadSocialAuth();
+    setPlatform('ios');
+    const google = require('expo-auth-session/providers/google') as { useAuthRequest: jest.Mock };
+    useGoogleAuth();
+    const config = google.useAuthRequest.mock.calls.at(-1)?.[0] as { redirectUri?: string };
+    expect(config.redirectUri).toBe('com.googleusercontent.apps.123-abc:/oauthredirect');
   });
 
   it('detects tiktok client key', () => {
@@ -124,6 +147,51 @@ describe('isSocialLoginConfigured', () => {
     expect(isSocialLoginConfigured('instagram')).toBe(true);
     setPlatform('web');
     expect(isSocialLoginConfigured('instagram')).toBe(false);
+  });
+});
+
+describe('finalizeGoogleSignIn', () => {
+  const fetchMock = jest.fn();
+
+  beforeEach(() => {
+    Object.keys(env).forEach((k) => {
+      delete env[k];
+      delete process.env[k];
+    });
+    setPlatform('android');
+    fetchMock.mockReset();
+    mockPerformAsync.mockReset();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it('exchanges an auth code for tokens then posts to the API', async () => {
+    mockPerformAsync.mockResolvedValue({ accessToken: 'access', idToken: 'id' });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ access: 'jwt', token: 'jwt', user_id: 1, username: 'ada' }),
+    });
+    const { finalizeGoogleSignIn } = loadSocialAuth();
+    await finalizeGoogleSignIn(
+      {
+        clientId: 'android.apps.googleusercontent.com',
+        redirectUri: 'com.ludmil.kudyaclient:/oauthredirect',
+        codeVerifier: 'verifier',
+      },
+      { type: 'success', params: { code: 'auth-code' }, authentication: null },
+    );
+    expect(mockPerformAsync).toHaveBeenCalled();
+    const [, init] = fetchMock.mock.calls[0] as [string, { body: string }];
+    const body = JSON.parse(init.body) as Record<string, string>;
+    expect(body.provider).toBe('google');
+    expect(body.access_token).toBe('access');
+    expect(body.id_token).toBe('id');
+  });
+
+  it('does not treat a missing-token success as a user cancel', async () => {
+    const { finalizeGoogleSignIn } = loadSocialAuth();
+    await expect(
+      finalizeGoogleSignIn(null, { type: 'success', params: {}, authentication: null }),
+    ).rejects.toThrow(/could not sign you in/i);
   });
 });
 
