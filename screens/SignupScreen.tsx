@@ -139,6 +139,13 @@ const SignupScreen: React.FC = () => {
         });
         void maybeOfferBiometricEnrollment(authPayload);
         Alert.alert(t('success'), t('loginSuccess'));
+        const needsVerify = Boolean(
+          (data as { needs_email_verification?: boolean })?.needs_email_verification ?? true,
+        );
+        if (needsVerify && signupData.email) {
+          navigation.navigate('OtpVerification', { email: signupData.email });
+          return;
+        }
         if (role === 'store') {
           navigation.navigate('BusinessDashboard');
         } else {
